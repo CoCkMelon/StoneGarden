@@ -1,0 +1,63 @@
+name: Unity Multi-Platform Build CI
+
+on: [push]
+
+env:
+  UNITY_PROJECT_NAME: "StoneGarden"  # Change this to your project name
+  BUILD_VERSION: "1"               # Set your version
+
+jobs:
+  build-linux-android:
+    name: Build on Ubuntu (matrix)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        targetPlatform: [StandaloneLinux64]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Cache Unity Library
+        uses: actions/cache@v3
+        with:
+          path: Library
+          key: Library-${{ matrix.targetPlatform }}-${{ hashFiles('Assets/**','Packages/**','ProjectSettings/**') }}
+          restore-keys: |
+            Library-${{ matrix.targetPlatform }}-
+            Library-
+
+      - name: Setup Android NDK
+        if: matrix.targetPlatform == 'Android'
+        uses: android-actions/setup-android@v2
+
+      - name: Build (${{ matrix.targetPlatform }})
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+          KEY_ALIAS_NAME: ${{ secrets.KEY_ALIAS_NAME }}
+          KEY_ALIAS_PASS: ${{ secrets.KEY_ALIAS_PASS }}
+        with:
+          targetPlatform: ${{ matrix.targetPlatform }}
+          buildName: ${{ env.UNITY_PROJECT_NAME }}
+
+      - name: Change Build Directory Ownership
+        run: |
+          sudo chown -R $USER:$USER build
+
+      - name: Organize Build Artifacts
+        run: |
+          mv "build/${{ matrix.targetPlatform }}" "build/${{ env.UNITY_PROJECT_NAME }}-${{ matrix.targetPlatform }}-${{ env.BUILD_VERSION }}"
+
+      - name: Upload Build Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: "${{ env.UNITY_PROJECT_NAME }}-${{ matrix.targetPlatform }}-${{ env.BUILD_VERSION }}"
+          path: "build/${{ env.UNITY_PROJECT_NAME }}-${{ matrix.targetPlatform }}-${{ env.BUILD_VERSION }}"
